@@ -136,11 +136,22 @@ function Write-Log {
     Add-Content -Path $logFile -Value $logMessage
 }
 
+# Shows a [WARN]/[FAIL] line as before, and also counts it and writes it to the log
+function Write-Status {
+    param([string]$Message, [string]$ForegroundColor, [string]$Level)
+
+    Write-Host $Message -ForegroundColor $ForegroundColor
+    if ($Level -eq "ERROR") { $script:errorCount++ } else { $script:warningCount++ }
+    Add-Content -Path $logFile -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [$Level] $($Message.Trim() -replace '^\[[^\]]*\]\s*')"
+}
+
 function Write-Header {
     param([string]$Title, [int]$StepNumber = 0)
-    
+
     $script:currentStep = $StepNumber
-    
+    $stepText = if ($StepNumber -gt 0) { "STEP $StepNumber/$($script:totalSteps): $Title" } else { $Title }
+    Add-Content -Path $logFile -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [STEP] $stepText"
+
     Write-Host "`n" -NoNewline
     Write-Host "===============================================================" -ForegroundColor Cyan
     if ($StepNumber -gt 0) {
@@ -350,7 +361,7 @@ function Reset-WindowsStore {
         Write-Host "  [ OK  ] Store reset complete" -ForegroundColor Green
         
     } catch {
-        Write-Host "  [WARN ] Store reset completed with warnings: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Store reset completed with warnings: $_" -ForegroundColor Yellow -Level WARNING
     }
 }
 
@@ -394,7 +405,7 @@ function Rebuild-SearchIndex {
         Write-Host "          Search will work normally during rebuild" -ForegroundColor Gray
         
     } catch {
-        Write-Host "  [WARN ] Search rebuild completed with warnings: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Search rebuild completed with warnings: $_" -ForegroundColor Yellow -Level WARNING
     }
 }
 
@@ -433,7 +444,7 @@ function Reset-PrintSpooler {
         Write-Host "`n  [ OK  ] Print Spooler reset complete" -ForegroundColor Green
         
     } catch {
-        Write-Host "  [WARN ] Print Spooler reset completed with warnings: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Print Spooler reset completed with warnings: $_" -ForegroundColor Yellow -Level WARNING
     }
 }
 
@@ -472,7 +483,7 @@ function Get-PerformanceMetrics {
         $metrics.RunningServices = (Get-Service | Where-Object {$_.Status -eq 'Running'}).Count
         
     } catch {
-        Write-Host "  [WARN ] Could not collect all metrics" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not collect all metrics" -ForegroundColor Yellow -Level WARNING
     }
     
     return $metrics
@@ -550,7 +561,7 @@ function Repair-DotNetFramework {
             Write-Host "  [INFO ] .NET 3.5 is not installed (optional)" -ForegroundColor Gray
         }
     } catch {
-        Write-Host "  [WARN ] Could not check .NET 3.5 status" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not check .NET 3.5 status" -ForegroundColor Yellow -Level WARNING
     }
     
     # Repair .NET 4.x
@@ -564,7 +575,7 @@ function Repair-DotNetFramework {
         Write-Host "  [ OK  ] .NET Framework repair completed" -ForegroundColor Green
         
     } catch {
-        Write-Host "  [WARN ] .NET repair completed with warnings" -ForegroundColor Yellow
+        Write-Status "  [WARN ] .NET repair completed with warnings" -ForegroundColor Yellow -Level WARNING
     }
     
     # Clear NGen queue
@@ -583,7 +594,7 @@ function Repair-DotNetFramework {
             Write-Host "  [ OK  ] .NET 32-bit queue processed" -ForegroundColor Green
         }
     } catch {
-        Write-Host "  [WARN ] NGen processing completed with warnings" -ForegroundColor Yellow
+        Write-Status "  [WARN ] NGen processing completed with warnings" -ForegroundColor Yellow -Level WARNING
     }
 }
 
@@ -619,7 +630,7 @@ function Test-DiskHealth {
         }
         
     } catch {
-        Write-Host "  [WARN ] Could not get physical disk info: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not get physical disk info: $_" -ForegroundColor Yellow -Level WARNING
     }
     
     # Check for errors with chkdsk
@@ -632,12 +643,12 @@ function Test-DiskHealth {
         if ($volume.HealthStatus -eq "Healthy") {
             Write-Host "  [ OK  ] File system is healthy" -ForegroundColor Green
         } else {
-            Write-Host "  [WARN ] File system issues detected: $($volume.HealthStatus)" -ForegroundColor Yellow
+            Write-Status "  [WARN ] File system issues detected: $($volume.HealthStatus)" -ForegroundColor Yellow -Level WARNING
             Write-Host "          Run 'chkdsk /F' and restart to repair" -ForegroundColor Yellow
         }
         
     } catch {
-        Write-Host "  [WARN ] Could not check file system: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not check file system: $_" -ForegroundColor Yellow -Level WARNING
     }
     
     # SMART status via WMI
@@ -682,7 +693,7 @@ function Reset-NetworkAdaptersThorough {
         }
         Write-Host "  [ OK  ] Network adapters reset" -ForegroundColor Green
     } catch {
-        Write-Host "  [WARN ] Some adapters could not be reset" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Some adapters could not be reset" -ForegroundColor Yellow -Level WARNING
     }
     
     # Reset TCP/IP Stack
@@ -691,7 +702,7 @@ function Reset-NetworkAdaptersThorough {
         & netsh int ip reset 2>&1 | Out-Null
         Write-Host "  [ OK  ] TCP/IP stack reset" -ForegroundColor Green
     } catch {
-        Write-Host "  [WARN ] TCP/IP reset had warnings" -ForegroundColor Yellow
+        Write-Status "  [WARN ] TCP/IP reset had warnings" -ForegroundColor Yellow -Level WARNING
     }
     
     # Reset Winsock (again, more thorough)
@@ -781,7 +792,7 @@ function Invoke-SystemCleanup {
             Write-Host "  [ OK  ] No Windows.old folder found (already clean)" -ForegroundColor Green
         }
     } catch {
-        Write-Host "  [WARN ] Could not remove Windows.old: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not remove Windows.old: $_" -ForegroundColor Yellow -Level WARNING
     }
     
     # WinSxS component cleanup
@@ -792,10 +803,10 @@ function Invoke-SystemCleanup {
         if ($LASTEXITCODE -eq 0) {
             Write-Host "  [ OK  ] Component store cleaned successfully" -ForegroundColor Green
         } else {
-            Write-Host "  [WARN ] Component cleanup completed with warnings" -ForegroundColor Yellow
+            Write-Status "  [WARN ] Component cleanup completed with warnings" -ForegroundColor Yellow -Level WARNING
         }
     } catch {
-        Write-Host "  [WARN ] Could not complete component cleanup: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not complete component cleanup: $_" -ForegroundColor Yellow -Level WARNING
     }
     
     # Temp Files - User Temp
@@ -809,7 +820,7 @@ function Invoke-SystemCleanup {
             $totalFreed += $sizeBefore
         }
     } catch {
-        Write-Host "  [WARN ] Could not fully clean user Temp folder" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not fully clean user Temp folder" -ForegroundColor Yellow -Level WARNING
     }
     
     # Temp Files - Windows Temp
@@ -822,7 +833,7 @@ function Invoke-SystemCleanup {
             $totalFreed += $sizeBefore
         }
     } catch {
-        Write-Host "  [WARN ] Could not fully clean Windows Temp folder" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not fully clean Windows Temp folder" -ForegroundColor Yellow -Level WARNING
     }
     
     # Prefetch
@@ -835,7 +846,7 @@ function Invoke-SystemCleanup {
             $totalFreed += ($sizeBefore / 1024)
         }
     } catch {
-        Write-Host "  [WARN ] Could not clean Prefetch" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not clean Prefetch" -ForegroundColor Yellow -Level WARNING
     }
     
     # Windows Update Cleanup
@@ -844,7 +855,7 @@ function Invoke-SystemCleanup {
         & Dism.exe /online /Cleanup-Image /StartComponentCleanup /ResetBase 2>&1 | Out-Null
         Write-Host "  [ OK  ] Windows Update cleanup completed" -ForegroundColor Green
     } catch {
-        Write-Host "  [WARN ] Could not complete Update cleanup" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not complete Update cleanup" -ForegroundColor Yellow -Level WARNING
     }
     
     # Delivery Optimization Files
@@ -857,7 +868,7 @@ function Invoke-SystemCleanup {
             $totalFreed += $sizeBefore
         }
     } catch {
-        Write-Host "  [WARN ] Could not clean Delivery Optimization cache" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not clean Delivery Optimization cache" -ForegroundColor Yellow -Level WARNING
     }
     
     # Recycle Bin
@@ -866,7 +877,7 @@ function Invoke-SystemCleanup {
         Clear-RecycleBin -Force -ErrorAction Stop
         Write-Host "  [ OK  ] Recycle Bin emptied" -ForegroundColor Green
     } catch {
-        Write-Host "  [WARN ] Could not empty Recycle Bin: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not empty Recycle Bin: $_" -ForegroundColor Yellow -Level WARNING
     }
     
     # Thumbnail Cache
@@ -877,7 +888,7 @@ function Invoke-SystemCleanup {
             Write-Host "  [ OK  ] Thumbnail cache cleared" -ForegroundColor Green
         }
     } catch {
-        Write-Host "  [WARN ] Could not clear thumbnail cache" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not clear thumbnail cache" -ForegroundColor Yellow -Level WARNING
     }
     
     # Windows Error Reports
@@ -889,7 +900,7 @@ function Invoke-SystemCleanup {
             Write-Host "  [ OK  ] Windows Error Reports cleared ($([math]::Round($sizeBefore, 0)) MB freed)" -ForegroundColor Green
         }
     } catch {
-        Write-Host "  [WARN ] Could not clear Windows Error Reports" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not clear Windows Error Reports" -ForegroundColor Yellow -Level WARNING
     }
     
     # CBS Logs
@@ -903,7 +914,7 @@ function Invoke-SystemCleanup {
             }
         }
     } catch {
-        Write-Host "  [WARN ] Could not clear CBS logs" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not clear CBS logs" -ForegroundColor Yellow -Level WARNING
     }
     
     # Browser Cache Cleanup (Chrome, Edge, Firefox) - Keeps passwords, bookmarks, history
@@ -932,7 +943,7 @@ function Invoke-SystemCleanup {
             $totalFreed += ($chromeFreed / 1024)
         }
     } catch {
-        Write-Host "  [WARN ] Could not fully clean Chrome cache" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not fully clean Chrome cache" -ForegroundColor Yellow -Level WARNING
     }
     
     # Edge Cache
@@ -958,7 +969,7 @@ function Invoke-SystemCleanup {
             $totalFreed += ($edgeFreed / 1024)
         }
     } catch {
-        Write-Host "  [WARN ] Could not fully clean Edge cache" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not fully clean Edge cache" -ForegroundColor Yellow -Level WARNING
     }
     
     # Firefox Cache
@@ -981,7 +992,7 @@ function Invoke-SystemCleanup {
             }
         }
     } catch {
-        Write-Host "  [WARN ] Could not fully clean Firefox cache" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not fully clean Firefox cache" -ForegroundColor Yellow -Level WARNING
     }
     
     # Memory Dumps
@@ -1004,7 +1015,7 @@ function Invoke-SystemCleanup {
             }
         }
     } catch {
-        Write-Host "  [WARN ] Could not clear memory dumps" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not clear memory dumps" -ForegroundColor Yellow -Level WARNING
     }
     
     # Downloaded Program Files (ActiveX/Java)
@@ -1015,7 +1026,7 @@ function Invoke-SystemCleanup {
             Write-Host "  [ OK  ] Downloaded Program Files cleared" -ForegroundColor Green
         }
     } catch {
-        Write-Host "  [WARN ] Could not clear Downloaded Program Files" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not clear Downloaded Program Files" -ForegroundColor Yellow -Level WARNING
     }
     
     # Windows Defender scan history
@@ -1029,7 +1040,7 @@ function Invoke-SystemCleanup {
             }
         }
     } catch {
-        Write-Host "  [WARN ] Could not clear Defender scan history" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not clear Defender scan history" -ForegroundColor Yellow -Level WARNING
     }
     
     # Summary
@@ -1060,7 +1071,7 @@ function Enable-WindowsUpdate {
             Write-Host "  [ OK  ] Windows Update service is enabled ($($wuauservService.StartType))" -ForegroundColor Green
         }
     } catch {
-        Write-Host "  [WARN ] Could not check/fix Windows Update service: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not check/fix Windows Update service: $_" -ForegroundColor Yellow -Level WARNING
     }
     
     # Fix Group Policy registry keys that disable Windows Update
@@ -1146,7 +1157,7 @@ function Enable-WindowsUpdate {
                 }
             }
         } catch {
-            Write-Host "  [WARN ] Could not fix: $($fix.Description) - $_" -ForegroundColor Yellow
+            Write-Status "  [WARN ] Could not fix: $($fix.Description) - $_" -ForegroundColor Yellow -Level WARNING
         }
     }
     
@@ -1168,7 +1179,7 @@ function Enable-WindowsUpdate {
             }
         }
     } catch {
-        Write-Host "  [WARN ] Could not check pause status: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not check pause status: $_" -ForegroundColor Yellow -Level WARNING
     }
     
     if ($changesRequired) {
@@ -1212,7 +1223,7 @@ function Enable-MicrosoftDefender {
                 }
             }
         } catch {
-            Write-Host "  [WARN ] Could not enable $($svc.DisplayName): $_" -ForegroundColor Yellow
+            Write-Status "  [WARN ] Could not enable $($svc.DisplayName): $_" -ForegroundColor Yellow -Level WARNING
         }
     }
     
@@ -1312,7 +1323,7 @@ function Enable-MicrosoftDefender {
                 Write-Host "  [ OK  ] $($fix.Description) - Already correct" -ForegroundColor Green
             }
         } catch {
-            Write-Host "  [WARN ] Could not fix: $($fix.Description) - $_" -ForegroundColor Yellow
+            Write-Status "  [WARN ] Could not fix: $($fix.Description) - $_" -ForegroundColor Yellow -Level WARNING
         }
     }
     
@@ -1329,7 +1340,7 @@ function Enable-MicrosoftDefender {
             Write-Host "  [ OK  ] Windows Defender service is already running" -ForegroundColor Green
         }
     } catch {
-        Write-Host "  [WARN ] Could not start Windows Defender: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Could not start Windows Defender: $_" -ForegroundColor Yellow -Level WARNING
         Write-Host "         You may need to restart the computer" -ForegroundColor Yellow
     }
     
@@ -1354,7 +1365,7 @@ function Enable-MicrosoftDefender {
         
         $changesRequired = $true
     } catch {
-        Write-Host "  [WARN ] Some PowerShell commands failed (may not be available on this system)" -ForegroundColor Yellow
+        Write-Status "  [WARN ] Some PowerShell commands failed (may not be available on this system)" -ForegroundColor Yellow -Level WARNING
     }
     
     if ($changesRequired) {
@@ -1385,7 +1396,7 @@ function Test-DiskSpace {
         Write-Host "($freePercent%)" -ForegroundColor Gray
         
         if ($freeSpaceGB -lt 10) {
-            Write-Host "  [WARN] WARNING: Low disk space detected!" -ForegroundColor Yellow
+            Write-Status "  [WARN] WARNING: Low disk space detected!" -ForegroundColor Yellow -Level WARNING
             Write-Host "         Windows Update needs at least 10GB free." -ForegroundColor Yellow
         } else {
             Write-Host "  [ OK ] Disk space is adequate" -ForegroundColor Green
@@ -1436,7 +1447,7 @@ function New-SystemRestorePoint {
         Write-Host "  [ OK ] System Restore Point created successfully" -ForegroundColor Green
         Write-Host "         You can roll back changes if needed" -ForegroundColor Gray
     } catch {
-        Write-Host "  [WARN] Could not create restore point: $_" -ForegroundColor Yellow
+        Write-Status "  [WARN] Could not create restore point: $_" -ForegroundColor Yellow -Level WARNING
         Write-Host "         Continuing without restore point..." -ForegroundColor Gray
     }
 }
@@ -1463,7 +1474,7 @@ function Invoke-SystemRepairs {
             Write-Host "  [ OK ] DISM: Repairs were made to the system image" -ForegroundColor Yellow
         }
     } catch {
-        Write-Host "  [FAIL] DISM repair encountered errors: $_" -ForegroundColor Red
+        Write-Status "  [FAIL] DISM repair encountered errors: $_" -ForegroundColor Red -Level ERROR
     }
     
     # SFC Scan
@@ -1471,7 +1482,16 @@ function Invoke-SystemRepairs {
     Write-Progress-Custom -Activity "System Repair" -Status "SFC: Scanning system files..." -PercentComplete 60 -Icon "[SCAN]"
     
     try {
-        $sfcOutput = & sfc /scannow 2>&1 | Out-String
+        # sfc.exe writes UTF-16; without this its text arrives as "B e g i n n i n g" and the checks below never match
+        $previousEncoding = [Console]::OutputEncoding
+        try {
+            [Console]::OutputEncoding = [System.Text.Encoding]::Unicode
+            $sfcLines = & sfc /scannow 2>&1
+        } finally {
+            [Console]::OutputEncoding = $previousEncoding
+        }
+        # Keep the result lines, not the hundreds of "Verification N% complete" progress lines
+        $sfcOutput = (($sfcLines -split "`r") | ForEach-Object { "$_".Trim() } | Where-Object { $_ -and $_ -notmatch '^Verification \d+% complete' }) -join [Environment]::NewLine
         Add-Content -Path $logFile -Value $sfcOutput
         
         Write-Progress-Custom -Activity "System Repair" -Status "SFC: Scan completed" -PercentComplete 100 -Icon "[ OK ]"
@@ -1484,7 +1504,7 @@ function Invoke-SystemRepairs {
             Write-Host "  [INFO] SFC: Scan completed (check log for details)" -ForegroundColor Gray
         }
     } catch {
-        Write-Host "  [FAIL] SFC scan encountered errors: $_" -ForegroundColor Red
+        Write-Status "  [FAIL] SFC scan encountered errors: $_" -ForegroundColor Red -Level ERROR
     }
 }
 
@@ -1511,8 +1531,7 @@ function Reset-NetworkSettings {
             Write-Host "  [ OK ] " -NoNewline -ForegroundColor Green
             Write-Host "$($op.Name) reset successfully" -ForegroundColor White
         } catch {
-            Write-Host "  [WARN] " -NoNewline -ForegroundColor Yellow
-            Write-Host "Could not reset $($op.Name)" -ForegroundColor White
+            Write-Status "  [WARN] Could not reset $($op.Name)" -ForegroundColor Yellow -Level WARNING
         }
         Start-Sleep -Milliseconds 500
     }
@@ -1545,8 +1564,7 @@ function Clear-UpdateCache {
                 Write-Host "$($folder.Name) not found (already clean)" -ForegroundColor White
             }
         } catch {
-            Write-Host "  [WARN] " -NoNewline -ForegroundColor Yellow
-            Write-Host "Could not clear $($folder.Name): $_" -ForegroundColor White
+            Write-Status "  [WARN] Could not clear $($folder.Name): $_" -ForegroundColor Yellow -Level WARNING
         }
         Start-Sleep -Milliseconds 300
     }
@@ -1654,7 +1672,7 @@ if ($Quick) {
     Write-Host "  [FAST] Quick Mode: " -NoNewline -ForegroundColor Yellow
     Write-Host "Essential fixes only (~8-12 minutes)" -ForegroundColor White
     Write-Host "         Includes: Update/Defender enable, Store/Print fix, Service reset" -ForegroundColor Gray
-    $script:totalSteps = 10
+    $script:totalSteps = 9
 } else {
     Write-Host "  [FULL] Complete Repair Mode: " -NoNewline -ForegroundColor Cyan
     Write-Host "All optimizations and repairs (~45-60 minutes)" -ForegroundColor White
@@ -1703,7 +1721,7 @@ if ($Quick) {
     $resetNetworkStep = 8
     $startServicesStep = 9
     $updateCheckStep = 10
-    $script:totalSteps = 10
+    $script:totalSteps = 9
 }
 
 # Re-enable Windows Update and Defender first
