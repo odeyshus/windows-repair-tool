@@ -8,6 +8,9 @@ Reconstructed from the original development history (February 2026).
 - The log file is now saved on the Desktop instead of TEMP, which the cleanup step emptied partway through a Full run.
 - New `-LogPath` switch to choose the log folder (created if missing, kept when the script restarts as Administrator).
 - The log starts with a header: Windows version, build, mode and switches used (no username or computer name).
+- The log now records each step and every [WARN]/[FAIL] line, and the summary counts them in Warnings and Errors.
+- Fix: SFC output in the log is readable text (it was UTF-16 read as single bytes, so the SFC result check never matched).
+- Fix: Quick mode now reports 9 / 9 steps instead of 9 / 10.
 
 ## [4.0] - 2026-02-10 "Ultimate"
 - Startup program analysis, Windows Store reset, search index rebuild, Print Spooler reset, .NET repair, disk health check, deep network reset, deep cleanup, before/after performance metrics
